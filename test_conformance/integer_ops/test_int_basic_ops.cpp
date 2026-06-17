@@ -32,6 +32,8 @@
 #define CHAR_MATH_SHIFT_SIZE 16
 #define SHIFT_WIMPY_REDUCTION 7
 
+#define BUFFER_SIZE (1024 * 1024 * 8)
+
 static const char *kernel_code =
 "__kernel void test(__global %s%s *srcA, __global %s%s *srcB, __global %s%s *dst)\n"
 "{\n"
@@ -544,7 +546,7 @@ cl_int test_integer_ops_do_thread( cl_uint job_id, cl_uint thread_id, void *user
 }
 
 int
-test_integer_ops_threaded(cl_device_id deviceID, cl_context context, cl_command_queue queue, int num_elements, int vectorSize, TestStyle style, int num_runs_shift, ExplicitType type, int testID)
+test_integer_ops_threaded(cl_device_id deviceID, cl_context context, cl_command_queue queue, size_t buffer_size, int vectorSize, TestStyle style, int num_runs_shift, ExplicitType type, int testID)
 {
     globalThreadData * pThreadInfo = NULL;
     cl_int result=0;
@@ -587,11 +589,12 @@ test_integer_ops_threaded(cl_device_id deviceID, cl_context context, cl_command_
     maxDeviceGlobalMem = (maxDeviceGlobalMem * 3) >> 2;
     // Now reduce num_elements so that the total device memory usage does not exceed 75% of global device memory.
     size_t type_size = get_explicit_type_size(type);
-    while ((cl_ulong)threadcount * 4 * num_elements * type_size * vectorSize > maxDeviceGlobalMem)
+    while ((cl_ulong)threadcount * 4 * buffer_size > maxDeviceGlobalMem)
     {
-        num_elements >>= 1;
+        buffer_size >>= 1;
     }
 
+    int num_elements = buffer_size / (type_size * vectorSize);
     uint64_t startIndx = (uint64_t)0;
     uint64_t endIndx = (1ULL<<num_runs_shift);
     uint64_t jobcount = (endIndx-startIndx)/num_elements;
@@ -913,12 +916,12 @@ test_integer_ops(cl_device_id deviceID, cl_context context,
 // Run all the vector sizes for a given test
 int run_specific_test(cl_device_id deviceID, cl_context context, cl_command_queue queue, int num_elements, ExplicitType type, int num, int testID) {
     int errors = 0;
-    errors += test_integer_ops_threaded(deviceID, context, queue, (1024*1024*2)/1, 1, kBothVectors, num, type, testID);
-    errors += test_integer_ops_threaded(deviceID, context, queue, (1024*1024*2)/2, 2, kBothVectors, num, type, testID);
-    errors += test_integer_ops_threaded(deviceID, context, queue, (1024*1024*2)/3, 3, kBothVectors, num, type, testID);
-    errors += test_integer_ops_threaded(deviceID, context, queue, (1024*1024*2)/4, 4, kBothVectors, num, type, testID);
-    errors += test_integer_ops_threaded(deviceID, context, queue, (1024*1024*2)/8, 8, kBothVectors, num, type, testID);
-    errors += test_integer_ops_threaded(deviceID, context, queue, (1024*1024*2)/16, 16, kBothVectors, num, type, testID);
+    errors += test_integer_ops_threaded(deviceID, context, queue, BUFFER_SIZE, 1, kBothVectors, num, type, testID);
+    errors += test_integer_ops_threaded(deviceID, context, queue, BUFFER_SIZE, 2, kBothVectors, num, type, testID);
+    errors += test_integer_ops_threaded(deviceID, context, queue, BUFFER_SIZE, 3, kBothVectors, num, type, testID);
+    errors += test_integer_ops_threaded(deviceID, context, queue, BUFFER_SIZE, 4, kBothVectors, num, type, testID);
+    errors += test_integer_ops_threaded(deviceID, context, queue, BUFFER_SIZE, 8, kBothVectors, num, type, testID);
+    errors += test_integer_ops_threaded(deviceID, context, queue, BUFFER_SIZE, 16, kBothVectors, num, type, testID);
     return errors;
 }
 
@@ -973,12 +976,12 @@ int run_test_compare(cl_device_id deviceID, cl_context context, cl_command_queue
 // Run all tests for a given type
 int run_test(cl_device_id deviceID, cl_context context, cl_command_queue queue, int num_elements, ExplicitType type, int num) {
     int errors = 0;
-    errors += test_integer_ops_threaded(deviceID, context, queue, 1024*1024*2, 1, kBothVectors, num, type, -1);
-    errors += test_integer_ops_threaded(deviceID, context, queue, 1024*1024*2, 2, kBothVectors, num, type, -1);
-    errors += test_integer_ops_threaded(deviceID, context, queue, 1024*1024*2, 3, kBothVectors, num, type, -1);
-    errors += test_integer_ops_threaded(deviceID, context, queue, 1024*1024*2, 4, kBothVectors, num, type, -1);
-    errors += test_integer_ops_threaded(deviceID, context, queue, 1024*1024*2, 8, kBothVectors, num, type, -1);
-    errors += test_integer_ops_threaded(deviceID, context, queue, 1024*1024*2, 16, kBothVectors, num, type, -1);
+    errors += test_integer_ops_threaded(deviceID, context, queue, BUFFER_SIZE, 1, kBothVectors, num, type, -1);
+    errors += test_integer_ops_threaded(deviceID, context, queue, BUFFER_SIZE, 2, kBothVectors, num, type, -1);
+    errors += test_integer_ops_threaded(deviceID, context, queue, BUFFER_SIZE, 3, kBothVectors, num, type, -1);
+    errors += test_integer_ops_threaded(deviceID, context, queue, BUFFER_SIZE, 4, kBothVectors, num, type, -1);
+    errors += test_integer_ops_threaded(deviceID, context, queue, BUFFER_SIZE, 8, kBothVectors, num, type, -1);
+    errors += test_integer_ops_threaded(deviceID, context, queue, BUFFER_SIZE, 16, kBothVectors, num, type, -1);
     return errors;
 }
 
@@ -1246,8 +1249,8 @@ int run_test_sizes(cl_device_id deviceID, cl_context context, cl_command_queue q
         }
         else
         {
-            errors += test_integer_ops_threaded(deviceID, context, queue, num_elements / sizes[i], sizes[i], kInputAScalar, num, type, testID);
-            errors += test_integer_ops_threaded(deviceID, context, queue, num_elements / sizes[i], sizes[i], kInputBScalar, num, type, testID);
+            errors += test_integer_ops_threaded(deviceID, context, queue, BUFFER_SIZE, sizes[i], kInputAScalar, num, type, testID);
+            errors += test_integer_ops_threaded(deviceID, context, queue, BUFFER_SIZE, sizes[i], kInputBScalar, num, type, testID);
         }
     }
     return errors;
